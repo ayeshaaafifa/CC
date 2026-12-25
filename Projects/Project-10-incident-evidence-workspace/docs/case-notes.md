@@ -28,3 +28,6 @@ servers = {
 }
 vpc_id = "vpc-004bcad2768386736"
 ```
+- Collection start (UTC): 20261225T184514Z (phase: baseline)
+- Collection start (UTC): 20261225T185325Z (phase: incident)
+- Collection start (UTC): 20261225T190340Z (phase: post-remediation)
