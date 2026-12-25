@@ -1,0 +1,18 @@
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+terraform.tfvars
+
+# Keys, certificates and credentials
+*.pem
+*.key
+*.crt
+.aws/
+.env
+
+# Generated files
+__pycache__/
+evidence/*
+!evidence/.gitkeep
