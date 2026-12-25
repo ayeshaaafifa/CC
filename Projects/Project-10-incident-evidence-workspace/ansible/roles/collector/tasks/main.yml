@@ -1,0 +1,49 @@
+- name: Install Nginx
+  ansible.builtin.apt:
+    name: nginx
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Create the evidence group
+  ansible.builtin.group:
+    name: evidence
+
+- name: Create the protected evidence directory (root:evidence 0750)
+  ansible.builtin.file:
+    path: "{{ evidence_root }}"
+    state: directory
+    owner: root
+    group: evidence
+    mode: "0750"
+
+- name: Create the portal directory
+  ansible.builtin.file:
+    path: /var/www/portal
+    state: directory
+    mode: "0755"
+
+- name: Add a placeholder page (never overwrites a real summary)
+  ansible.builtin.copy:
+    dest: /var/www/portal/index.html
+    content: "<h1>No evidence collected yet</h1>\n"
+    force: false
+    mode: "0644"
+
+- name: Install the summary generator
+  ansible.builtin.copy:
+    src: summary.py
+    dest: /usr/local/bin/p10-summary.py
+    mode: "0755"
+
+- name: Configure the restricted portal
+  ansible.builtin.template:
+    src: portal.conf.j2
+    dest: /etc/nginx/sites-available/default
+    mode: "0644"
+  notify: Reload Nginx
+
+- name: Start Nginx
+  ansible.builtin.service:
+    name: nginx
+    state: started
+    enabled: true

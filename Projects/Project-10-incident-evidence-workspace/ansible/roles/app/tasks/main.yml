@@ -1,0 +1,47 @@
+- name: Install Nginx and UFW
+  ansible.builtin.apt:
+    name: [nginx, ufw]
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Allow SSH and HTTP in UFW
+  community.general.ufw:
+    rule: allow
+    port: "{{ item }}"
+    proto: tcp
+  loop: ["22", "80"]
+
+- name: Enable UFW
+  community.general.ufw:
+    state: enabled
+
+- name: Deploy a test page
+  ansible.builtin.copy:
+    dest: /var/www/html/index.html
+    content: "<h1>Application host {{ inventory_hostname }}</h1>\n"
+    mode: "0644"
+
+- name: Start Nginx
+  ansible.builtin.service:
+    name: nginx
+    state: started
+    enabled: true
+
+- name: Create the script directory
+  ansible.builtin.file:
+    path: /opt/p10
+    state: directory
+    mode: "0755"
+
+- name: Deploy the read-only collection scripts
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../../scripts/{{ item }}"
+    dest: "/opt/p10/{{ item }}"
+    mode: "0755"
+  loop: [collect-local.sh, build-manifest.sh]
+
+- name: Generate benign access and error log entries
+  ansible.builtin.uri:
+    url: "http://127.0.0.1{{ item }}"
+    status_code: [200, 404]
+  loop: ["/", "/missing-test-page"]

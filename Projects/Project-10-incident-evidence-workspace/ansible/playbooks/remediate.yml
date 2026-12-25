@@ -1,0 +1,27 @@
+# Narrow remediation: restore the Nginx service, nothing else
+- name: Require pre-remediation evidence
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Stop if no bundle has been preserved
+      ansible.builtin.assert:
+        that: lookup('fileglob', playbook_dir + '/../../evidence/' + hostvars[groups['role_app'][0]].case_id + '/' + groups['role_app'][0] + '/*.tar.gz') | length > 0
+        fail_msg: Run collect.yml before remediation.
+
+- name: Restore Nginx on the application hosts
+  hosts: role_app
+  become: true
+  tasks:
+    - name: Check the Nginx configuration
+      ansible.builtin.command: nginx -t
+      changed_when: false
+
+    - name: Start Nginx
+      ansible.builtin.service:
+        name: nginx
+        state: started
+
+    - name: Prove that the service answers
+      ansible.builtin.uri:
+        url: http://127.0.0.1/
+        status_code: 200
