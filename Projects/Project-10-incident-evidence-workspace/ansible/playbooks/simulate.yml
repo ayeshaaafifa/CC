@@ -1,0 +1,9 @@
+# Safe drill: stop Nginx on one lab host only
+- name: Simulate a web service incident
+  hosts: case-2026-001-app1
+  become: true
+  tasks:
+    - name: Stop Nginx
+      ansible.builtin.service:
+        name: nginx
+        state: stopped

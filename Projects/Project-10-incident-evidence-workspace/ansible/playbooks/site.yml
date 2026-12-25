@@ -1,0 +1,11 @@
+- name: Configure application hosts
+  hosts: role_app
+  become: true
+  roles:
+    - app
+
+- name: Configure the collector and portal
+  hosts: role_collector
+  become: true
+  roles:
+    - collector

@@ -1,0 +1,93 @@
+- name: Start a collection run
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Fix one timestamp for the whole run
+      ansible.builtin.set_fact:
+        run_ts: "{{ lookup('pipe', 'date -u +%Y%m%dT%H%M%SZ') }}"
+
+    - name: Record the collection start in the case notes
+      ansible.builtin.lineinfile:
+        path: "{{ playbook_dir }}/../../docs/case-notes.md"
+        line: "- Collection start (UTC): {{ run_ts }} (phase: {{ phase | default('routine') }})"
+        create: true
+        mode: "0644"
+
+- name: Collect evidence on the application hosts
+  hosts: role_app
+  become: true
+  vars:
+    run_ts: "{{ hostvars['localhost'].run_ts }}"
+    work: "/tmp/p10-{{ run_ts }}"
+  tasks:
+    - name: Run the read-only collector
+      ansible.builtin.command: >
+        /opt/p10/collect-local.sh {{ work }}/bundle {{ case_id }}
+        {{ phase | default('routine') }} {{ groups['role_collector'][0] }}
+      changed_when: true
+
+    - name: Build the SHA-256 manifest
+      ansible.builtin.command: /opt/p10/build-manifest.sh {{ work }}/bundle
+      changed_when: true
+
+    - name: Pack the bundle
+      ansible.builtin.command: tar -C {{ work }}/bundle -czf {{ work }}/bundle.tar.gz .
+      changed_when: true
+
+    - name: Fetch the bundle to the controller
+      ansible.builtin.fetch:
+        src: "{{ work }}/bundle.tar.gz"
+        dest: "{{ playbook_dir }}/../../evidence/{{ case_id }}/{{ inventory_hostname }}/{{ run_ts }}.tar.gz"
+        flat: true
+
+    - name: Remove the temporary working copy
+      ansible.builtin.file:
+        path: "{{ work }}"
+        state: absent
+
+- name: Preserve, verify and summarize on the collector
+  hosts: role_collector
+  become: true
+  vars:
+    run_ts: "{{ hostvars['localhost'].run_ts }}"
+    case_dir: "{{ evidence_root }}/{{ case_id }}"
+  tasks:
+    - name: Create a new directory for each bundle
+      ansible.builtin.file:
+        path: "{{ case_dir }}/{{ item }}/{{ run_ts }}"
+        state: directory
+        owner: root
+        group: evidence
+        mode: "0750"
+      loop: "{{ groups['role_app'] }}"
+
+    - name: Unpack the bundles
+      ansible.builtin.unarchive:
+        src: "{{ playbook_dir }}/../../evidence/{{ case_id }}/{{ item }}/{{ run_ts }}.tar.gz"
+        dest: "{{ case_dir }}/{{ item }}/{{ run_ts }}"
+        owner: root
+        group: evidence
+      loop: "{{ groups['role_app'] }}"
+
+    - name: Verify every file against its manifest
+      ansible.builtin.command:
+        cmd: sha256sum -c MANIFEST.sha256
+        chdir: "{{ case_dir }}/{{ item }}/{{ run_ts }}"
+      loop: "{{ groups['role_app'] }}"
+      changed_when: false
+
+    - name: Make the preserved evidence read-only
+      ansible.builtin.command: chmod -R u=rX,g=rX,o= {{ case_dir }}/{{ item }}/{{ run_ts }}
+      loop: "{{ groups['role_app'] }}"
+      changed_when: true
+
+    - name: Generate the sanitized summary
+      ansible.builtin.command: >
+        /usr/local/bin/p10-summary.py {{ case_dir }} /var/www/portal/index.html {{ allowed_users }}
+      changed_when: true
+
+    - name: Save a copy of the summary in reports
+      ansible.builtin.fetch:
+        src: /var/www/portal/index.html
+        dest: "{{ playbook_dir }}/../../reports/incident-summary.html"
+        flat: true

@@ -1,0 +1,16 @@
+# Only the sanitized summary is served. Raw evidence is outside the web root.
+server {
+    listen 80 default_server;
+    server_name _;
+    root /var/www/portal;
+    server_tokens off;
+    add_header X-Content-Type-Options "nosniff" always;
+
+    location = / {
+        try_files /index.html =404;
+    }
+    location = /index.html { }
+    location / {
+        return 404;
+    }
+}

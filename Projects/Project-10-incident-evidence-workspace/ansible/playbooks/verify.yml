@@ -1,0 +1,19 @@
+- name: Verify all preserved evidence
+  hosts: role_collector
+  become: true
+  tasks:
+    - name: Check every file against the SHA-256 manifests
+      ansible.builtin.shell: |
+        set -e
+        for d in {{ evidence_root }}/{{ case_id }}/*/*/; do
+          echo "== $d"
+          (cd "$d" && sha256sum -c MANIFEST.sha256)
+        done
+      args:
+        executable: /bin/bash
+      register: check
+      changed_when: false
+
+    - name: Show the result
+      ansible.builtin.debug:
+        var: check.stdout_lines
